@@ -3,6 +3,7 @@ package ru.lenta.spring.bank.accounts.controller;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
@@ -34,8 +35,11 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
         "spring.jpa.hibernate.ddl-auto=validate"
 })
 @AutoConfigureMockMvc
-@Sql(statements = "INSERT INTO accounts VALUES ('alice', 'Alice', 'Test', DATE '1990-01-01', 100.00)")
-@Sql(statements = "DELETE FROM accounts WHERE login = 'alice'", executionPhase = Sql.ExecutionPhase.AFTER_TEST_METHOD)
+@Sql(statements = """
+        INSERT INTO accounts VALUES ('alice', 'Alice', 'Test', DATE '1990-01-01', 100.00),
+                                    ('bob', 'Bob', 'Test', DATE '1990-01-01', 100.00);
+        """)
+@Sql(statements = "DELETE FROM accounts WHERE login IN ('alice', 'bob')", executionPhase = Sql.ExecutionPhase.AFTER_TEST_METHOD)
 class BalanceControllerTest {
 
     @Autowired
@@ -82,6 +86,58 @@ class BalanceControllerTest {
         assertThat(concurrent(() -> cash("WITHDRAW", "70"), () -> cash("WITHDRAW", "70")))
                 .containsExactlyInAnyOrder(200, 409);
         assertThat(balance("alice")).isEqualByComparingTo("30.00");
+    }
+
+    @Test
+    void transfersBetweenAccountsAndPreservesTotal() throws Exception {
+        assertThat(transfer("alice", "bob", "31.17")).isEqualTo(200);
+        assertThat(balance("alice")).isEqualByComparingTo("68.83");
+        assertThat(balance("bob")).isEqualByComparingTo("131.17");
+    }
+
+    @Test
+    void oppositeTransfersCompleteWithoutLosingMoney() throws Exception {
+        assertThat(concurrent(() -> transfer("alice", "bob", "30.15"), () -> transfer("bob", "alice", "10.10")))
+                .containsExactly(200, 200);
+        assertThat(balance("alice")).isEqualByComparingTo("79.95");
+        assertThat(balance("bob")).isEqualByComparingTo("120.05");
+    }
+
+    @Test
+    void rollsBackWhenRecipientCannotBeCredited() throws Exception {
+        jdbc.update("UPDATE accounts SET balance = 99999999999999999.99 WHERE login = 'bob'");
+        assertThat(transfer("alice", "bob", "0.01")).isEqualTo(409);
+        assertThat(balance("alice")).isEqualByComparingTo("100.00");
+        assertThat(balance("bob")).isEqualByComparingTo("99999999999999999.99");
+    }
+
+    @ParameterizedTest
+    @CsvSource({
+            "alice, alice, 1, 400", "alice, absent, 1, 404", "absent, bob, 1, 404",
+            "alice, bob, 100.01, 409", "alice, bob, 0, 400", "alice, bob, -1, 400", "alice, bob, 1.001, 400"
+    })
+    void rejectsTransferWithoutChangingEitherBalance(String sender, String recipient, String amount, int status)
+            throws Exception {
+        assertThat(transfer(sender, recipient, amount)).isEqualTo(status);
+        assertThat(balance("alice")).isEqualByComparingTo("100.00");
+        assertThat(balance("bob")).isEqualByComparingTo("100.00");
+    }
+
+    @Test
+    void cashClientCannotTransfer() throws Exception {
+        assertThat(send("/transfers", "cash", transferBody("alice", "bob", "1.00"))).isEqualTo(403);
+        assertThat(balance("alice")).isEqualByComparingTo("100.00");
+        assertThat(balance("bob")).isEqualByComparingTo("100.00");
+    }
+
+    private int transfer(String sender, String recipient, String amount) throws Exception {
+        return send("/transfers", "transfer", transferBody(sender, recipient, amount));
+    }
+
+    private String transferBody(String sender, String recipient, String amount) {
+        return """
+                {"sender":"%s","recipient":"%s","amount":%s}
+                """.formatted(sender, recipient, amount);
     }
 
     private int cash(String action, String amount) throws Exception {

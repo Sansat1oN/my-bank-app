@@ -7,6 +7,7 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 import ru.lenta.spring.bank.accounts.dto.BalanceResponse;
 import ru.lenta.spring.bank.accounts.dto.CashRequest;
+import ru.lenta.spring.bank.accounts.dto.TransferRequest;
 import ru.lenta.spring.bank.accounts.service.BalanceService;
 
 @RestController
@@ -17,6 +18,11 @@ public class BalanceController {
 
     public BalanceController(BalanceService balances) {
         this.balances = balances;
+    }
+
+    @PostMapping("/transfers")
+    public BalanceResponse transfer(@Valid @RequestBody TransferRequest request) {
+        return balances.transfer(request);
     }
 
     @PostMapping("/cash")

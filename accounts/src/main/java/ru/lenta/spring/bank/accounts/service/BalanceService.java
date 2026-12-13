@@ -6,6 +6,7 @@ import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
 import ru.lenta.spring.bank.accounts.dto.BalanceResponse;
 import ru.lenta.spring.bank.accounts.dto.CashRequest;
+import ru.lenta.spring.bank.accounts.dto.TransferRequest;
 import ru.lenta.spring.bank.accounts.model.Account;
 import ru.lenta.spring.bank.accounts.repository.AccountRepository;
 
@@ -30,6 +31,26 @@ public class BalanceService {
         };
         changeBalance(account, delta);
         return new BalanceResponse(account.getBalance());
+    }
+
+    @Transactional
+    public BalanceResponse transfer(TransferRequest request) {
+        int order = request.sender().compareTo(request.recipient());
+        if (order == 0) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Получатель должен отличаться от отправителя");
+        }
+        Account sender;
+        Account recipient;
+        if (order < 0) {
+            sender = lockAccount(request.sender());
+            recipient = lockAccount(request.recipient());
+        } else {
+            recipient = lockAccount(request.recipient());
+            sender = lockAccount(request.sender());
+        }
+        changeBalance(sender, request.amount().negate());
+        changeBalance(recipient, request.amount());
+        return new BalanceResponse(sender.getBalance());
     }
 
     private Account lockAccount(String login) {

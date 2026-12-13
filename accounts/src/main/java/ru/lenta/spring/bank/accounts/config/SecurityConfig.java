@@ -32,6 +32,9 @@ public class SecurityConfig {
                         .requestMatchers(HttpMethod.POST, "/internal/accounts/cash")
                         .access((authentication, request) -> new AuthorizationDecision(
                                 hasClientRole(authentication.get(), "cash", "adjust-balance")))
+                        .requestMatchers(HttpMethod.POST, "/internal/accounts/transfers")
+                        .access((authentication, request) -> new AuthorizationDecision(
+                                hasClientRole(authentication.get(), "transfer", "transfer-balance")))
                         .anyRequest().denyAll())
                 .oauth2ResourceServer(resource -> resource.jwt(Customizer.withDefaults()))
                 .build();
