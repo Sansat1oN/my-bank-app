@@ -1,3 +1,13 @@
+x-bank-environment: &bank-environment
+  SPRING_CLOUD_CONSUL_HOST: consul
+  KEYCLOAK_ISSUER_URI: http://keycloak.localhost:${KEYCLOAK_PORT:-8180}/realms/bank
+
+x-bank-dependencies: &bank-dependencies
+  consul-init:
+    condition: service_completed_successfully
+  keycloak:
+    condition: service_healthy
+
 services:
   consul:
     image: hashicorp/consul:1.22.7
@@ -32,9 +42,9 @@ services:
     image: quay.io/keycloak/keycloak:26.8.2
     command: ["start-dev", "--import-realm"]
     ports:
-      - "127.0.0.1:8180:8080"
+      - "127.0.0.1:${KEYCLOAK_PORT:-8180}:${KEYCLOAK_PORT:-8180}"
     environment:
-      KC_HOSTNAME: http://localhost:8180
+      KC_HTTP_PORT: ${KEYCLOAK_PORT:-8180}
       FRONT_UI_CLIENT_SECRET: ${FRONT_UI_CLIENT_SECRET:-front-ui-local-secret}
       ACCOUNTS_CLIENT_SECRET: ${ACCOUNTS_CLIENT_SECRET:-accounts-local-secret}
       CASH_CLIENT_SECRET: ${CASH_CLIENT_SECRET:-cash-local-secret}
@@ -43,6 +53,22 @@ services:
       DIANA_PASSWORD: ${DIANA_PASSWORD:-diana-local-password}
     volumes:
       - ./keycloak/bank-realm.json:/opt/keycloak/data/import/bank-realm.json:ro
+    networks:
+      default:
+        aliases: [keycloak.localhost]
+    healthcheck:
+      test:
+        - CMD
+        - /bin/bash
+        - -ec
+        - |
+          exec 3<>/dev/tcp/localhost/$$KC_HTTP_PORT
+          printf 'GET /realms/bank/.well-known/openid-configuration HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\n\r\n' >&3
+          read -r status <&3
+          [[ $$status == *' 200 '* ]]
+      interval: 5s
+      timeout: 3s
+      retries: 30
 
   accounts-db:
     image: postgres:16-alpine
@@ -54,6 +80,78 @@ services:
       - "127.0.0.1:5432:5432"
     volumes:
       - accounts-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD", "pg_isready", "-h", "localhost", "-U", "accounts", "-d", "accounts"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+  front-ui:
+    build:
+      context: .
+      dockerfile: front-ui/Dockerfile
+    depends_on: *bank-dependencies
+    ports:
+      - "127.0.0.1:8080:8080"
+    environment:
+      <<: *bank-environment
+      SPRING_CLOUD_CONSUL_DISCOVERY_HOSTNAME: front-ui
+      FRONT_UI_CLIENT_SECRET: ${FRONT_UI_CLIENT_SECRET:-front-ui-local-secret}
+
+  gateway:
+    build:
+      context: .
+      dockerfile: gateway/Dockerfile
+    depends_on:
+      consul-init:
+        condition: service_completed_successfully
+    environment:
+      SPRING_CLOUD_CONSUL_HOST: consul
+      SPRING_CLOUD_CONSUL_DISCOVERY_HOSTNAME: gateway
+
+  accounts:
+    build:
+      context: .
+      dockerfile: accounts/Dockerfile
+    depends_on:
+      <<: *bank-dependencies
+      accounts-db:
+        condition: service_healthy
+    environment:
+      <<: *bank-environment
+      SPRING_CLOUD_CONSUL_DISCOVERY_HOSTNAME: accounts
+      ACCOUNTS_DB_URL: jdbc:postgresql://accounts-db:5432/accounts
+      ACCOUNTS_DB_PASSWORD: ${ACCOUNTS_DB_PASSWORD:-accounts-local-password}
+      ACCOUNTS_CLIENT_SECRET: ${ACCOUNTS_CLIENT_SECRET:-accounts-local-secret}
+
+  cash:
+    build:
+      context: .
+      dockerfile: cash/Dockerfile
+    depends_on: *bank-dependencies
+    environment:
+      <<: *bank-environment
+      SPRING_CLOUD_CONSUL_DISCOVERY_HOSTNAME: cash
+      CASH_CLIENT_SECRET: ${CASH_CLIENT_SECRET:-cash-local-secret}
+
+  transfer:
+    build:
+      context: .
+      dockerfile: transfer/Dockerfile
+    depends_on: *bank-dependencies
+    environment:
+      <<: *bank-environment
+      SPRING_CLOUD_CONSUL_DISCOVERY_HOSTNAME: transfer
+      TRANSFER_CLIENT_SECRET: ${TRANSFER_CLIENT_SECRET:-transfer-local-secret}
+
+  notifications:
+    build:
+      context: .
+      dockerfile: notifications/Dockerfile
+    depends_on: *bank-dependencies
+    environment:
+      <<: *bank-environment
+      SPRING_CLOUD_CONSUL_DISCOVERY_HOSTNAME: notifications
 
 volumes:
   consul-data:
