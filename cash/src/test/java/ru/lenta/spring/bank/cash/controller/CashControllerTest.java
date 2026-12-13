@@ -4,6 +4,8 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.sun.net.httpserver.HttpExchange;
 import com.sun.net.httpserver.HttpServer;
+import io.github.resilience4j.circuitbreaker.CircuitBreaker;
+import io.github.resilience4j.circuitbreaker.CircuitBreakerRegistry;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -25,18 +27,24 @@ import org.springframework.test.web.servlet.ResultActions;
 import java.io.IOException;
 import java.net.InetSocketAddress;
 import java.nio.charset.StandardCharsets;
+import java.time.Duration;
 import java.util.Base64;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.CopyOnWriteArrayList;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.awaitility.Awaitility.await;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 @SpringBootTest(properties = {
+        "resilience4j.circuitbreaker.configs.default.sliding-window-size=2",
+        "resilience4j.circuitbreaker.configs.default.minimum-number-of-calls=2",
+        "resilience4j.circuitbreaker.configs.default.wait-duration-in-open-state=2s",
+        "resilience4j.circuitbreaker.configs.default.permitted-number-of-calls-in-half-open-state=1",
         "spring.config.name=cash-test", "spring.config.import=classpath:cash-oauth.properties",
         "spring.cloud.consul.enabled=false", "spring.security.oauth2.client.registration.cash.client-secret=test-secret"
 })
@@ -54,6 +62,9 @@ class CashControllerTest {
 
     @Autowired
     private MockMvc mvc;
+
+    @Autowired
+    private CircuitBreakerRegistry breakers;
 
     @MockitoBean
     private JwtDecoder decoder;
@@ -97,6 +108,7 @@ class CashControllerTest {
 
     @BeforeEach
     void resetServices() {
+        breakers.getAllCircuitBreakers().forEach(CircuitBreaker::reset);
         calls.clear();
         accountsStatus = 200;
         notificationsStatus = 204;
@@ -163,6 +175,42 @@ class CashControllerTest {
         notificationsStatus = 503;
         send(DEPOSIT).andExpect(status().isOk()).andExpect(content().string("{\"balance\":9007199254740992.01}"));
         assertThat(calls).extracting(Call::path).containsExactly("/internal/accounts/cash", "/internal/notifications");
+    }
+
+    @Test
+    void opensAfterAccountsFailuresAndRecoversOnSuccessfulProbe() throws Exception {
+        accountsStatus = 503;
+        send(DEPOSIT).andExpect(status().isServiceUnavailable());
+        send(DEPOSIT).andExpect(status().isServiceUnavailable());
+        accountsStatus = 200;
+        send(DEPOSIT).andExpect(status().isServiceUnavailable());
+        assertThat(calls).extracting(Call::path).containsExactly("/internal/accounts/cash", "/internal/accounts/cash");
+
+        await().atMost(Duration.ofSeconds(6)).untilAsserted(() -> send(DEPOSIT).andExpect(status().isOk()));
+        assertThat(calls).extracting(Call::path).containsExactly("/internal/accounts/cash", "/internal/accounts/cash",
+                "/internal/accounts/cash", "/internal/notifications");
+        assertThat(breakers.circuitBreaker("accounts").getState()).isEqualTo(CircuitBreaker.State.CLOSED);
+    }
+
+    @Test
+    void keepsAcceptingOperationsAfterBusinessRejections() throws Exception {
+        for (int statusCode : List.of(400, 404, 409)) {
+            accountsStatus = statusCode;
+            send(DEPOSIT).andExpect(status().is(statusCode));
+        }
+        accountsStatus = 200;
+        send(DEPOSIT).andExpect(status().isOk());
+        assertThat(calls).hasSize(5);
+    }
+
+    @Test
+    void keepsConfirmedBalancesWhenNotificationsCircuitOpens() throws Exception {
+        notificationsStatus = 503;
+        for (int i = 0; i < 3; i++) {
+            send(DEPOSIT).andExpect(status().isOk()).andExpect(content().string("{\"balance\":9007199254740992.01}"));
+        }
+        assertThat(calls).extracting(Call::path).containsExactly("/internal/accounts/cash", "/internal/notifications",
+                "/internal/accounts/cash", "/internal/notifications", "/internal/accounts/cash");
     }
 
     private ResultActions send(String body) throws Exception {

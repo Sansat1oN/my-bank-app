@@ -1,5 +1,8 @@
 package ru.lenta.spring.bank.accounts.outbox;
 
+import io.github.resilience4j.circuitbreaker.CircuitBreaker;
+import io.github.resilience4j.circuitbreaker.CircuitBreakerRegistry;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -24,6 +27,9 @@ import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 
 @SpringBootTest(properties = {
+        "resilience4j.circuitbreaker.configs.default.sliding-window-size=2",
+        "resilience4j.circuitbreaker.configs.default.minimum-number-of-calls=2",
+        "resilience4j.circuitbreaker.configs.default.permitted-number-of-calls-in-half-open-state=1",
         "spring.config.name=accounts-api-test", "spring.cloud.consul.enabled=false",
         "spring.datasource.url=jdbc:tc:postgresql:16-alpine:///accounts",
         "spring.jpa.hibernate.ddl-auto=validate"
@@ -44,6 +50,8 @@ class OutboxPublisherTest {
     @Autowired
     private OutboxPublisher publisher;
     @Autowired
+    private CircuitBreakerRegistry breakers;
+    @Autowired
     private TransactionTemplate transactions;
     @Autowired
     private JdbcTemplate jdbc;
@@ -51,6 +59,11 @@ class OutboxPublisherTest {
     private NotificationsClient notifications;
     @MockitoBean
     private JwtDecoder decoder;
+
+    @BeforeEach
+    void resetCircuit() {
+        breakers.circuitBreaker("notifications").reset();
+    }
 
     @Test
     void commitsOnlyOneEventForIdenticalUpdates() {
@@ -119,6 +132,28 @@ class OutboxPublisherTest {
         }
         verify(notifications).send(LOGIN, MESSAGE);
         assertThat(pending()).isZero();
+    }
+
+    @Test
+    void retainsEventWhileCircuitIsOpenAndDeliversOnRecovery() {
+        var circuit = breakers.circuitBreaker("notifications");
+        doThrow(new ResourceAccessException("offline")).doThrow(new ResourceAccessException("offline"))
+                .doNothing().when(notifications).send(LOGIN, MESSAGE);
+        accounts.updateProfile(LOGIN, UPDATE);
+        for (int i = 0; i < 3; i++) {
+            jdbc.update("UPDATE notification_outbox SET available_at = CURRENT_TIMESTAMP WHERE login = ?", LOGIN);
+            publisher.publishNext();
+        }
+        assertThat(circuit.getState()).isEqualTo(CircuitBreaker.State.OPEN);
+        assertThat(pending()).isOne();
+        verify(notifications, times(2)).send(LOGIN, MESSAGE);
+
+        circuit.transitionToHalfOpenState();
+        jdbc.update("UPDATE notification_outbox SET available_at = CURRENT_TIMESTAMP WHERE login = ?", LOGIN);
+        publisher.publishNext();
+        assertThat(circuit.getState()).isEqualTo(CircuitBreaker.State.CLOSED);
+        assertThat(pending()).isZero();
+        verify(notifications, times(3)).send(LOGIN, MESSAGE);
     }
 
     private int pending() {

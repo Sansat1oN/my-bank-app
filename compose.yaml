@@ -18,6 +18,10 @@ services:
       - |
         for attempt in $$(seq 1 30); do
           if consul kv put config/application/spring.cloud.consul.discovery.register-health-check false; then
+            consul kv put config/application/resilience4j.circuitbreaker.configs.default.sliding-window-size 5
+            consul kv put config/application/resilience4j.circuitbreaker.configs.default.minimum-number-of-calls 5
+            consul kv put config/application/resilience4j.circuitbreaker.configs.default.wait-duration-in-open-state 10s
+            consul kv put config/application/resilience4j.circuitbreaker.configs.default.permitted-number-of-calls-in-half-open-state 1
             exit 0
           fi
           sleep 1
