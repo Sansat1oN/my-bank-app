@@ -18,14 +18,29 @@
             <section class="card">
                 <h2 class="card-header h5">Обо мне</h2>
                 <div class="card-body">
-                    <dl class="mb-0">
-                        <dt>Фамилия Имя</dt>
-                        <dd id="name" th:text="${name}"></dd>
-                        <dt>Дата рождения</dt>
-                        <dd id="birthdate"><time th:datetime="${birthdate}" th:text="${birthdate}"></time></dd>
-                        <dt>Сумма на счету, руб.</dt>
-                        <dd id="sum" class="mb-0" th:text="${sum}"></dd>
-                    </dl>
+                    <form th:action="@{/account}" th:object="${profileForm}" method="post">
+                        <div class="alert alert-success" role="status" th:if="${profileSaved}">Данные профиля сохранены</div>
+                        <ul class="alert alert-danger list-unstyled" role="alert" th:if="${#fields.hasAnyErrors()}">
+                            <li th:each="error : ${#fields.allErrors()}" th:text="${error}"></li>
+                        </ul>
+                        <div class="mb-3">
+                            <label class="form-label" for="lastName">Фамилия</label>
+                            <input class="form-control" type="text" th:field="*{lastName}" maxlength="255" required>
+                        </div>
+                        <div class="mb-3">
+                            <label class="form-label" for="firstName">Имя</label>
+                            <input class="form-control" type="text" th:field="*{firstName}" maxlength="255" required>
+                        </div>
+                        <div class="mb-3">
+                            <label class="form-label" for="birthDate">Дата рождения</label>
+                            <input class="form-control" type="date" th:field="*{birthDate}" required>
+                        </div>
+                        <dl>
+                            <dt>Сумма на счету, руб.</dt>
+                            <dd id="sum" th:text="${sum}"></dd>
+                        </dl>
+                        <button class="btn btn-primary" type="submit">Сохранить изменения</button>
+                    </form>
                 </div>
             </section>
         </div>

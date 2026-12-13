@@ -7,6 +7,7 @@ import org.springframework.web.client.RestClient;
 import org.springframework.web.client.RestClientException;
 import ru.lenta.spring.bank.frontui.dto.AccountDto;
 import ru.lenta.spring.bank.frontui.dto.AccountProfile;
+import ru.lenta.spring.bank.frontui.dto.ProfileForm;
 
 import java.util.List;
 
@@ -25,6 +26,11 @@ public class AccountsClient {
             throw new RestClientException("Accounts не вернул профиль счёта");
         }
         return profile;
+    }
+
+    public void updateProfile(String token, ProfileForm profile) {
+        gateway.put().uri("/me").headers(headers -> headers.setBearerAuth(token))
+                .body(profile).retrieve().toBodilessEntity();
     }
 
     public List<AccountDto> getRecipients(String token) {
