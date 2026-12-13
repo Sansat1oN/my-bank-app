@@ -44,6 +44,7 @@ docker compose run --rm consul-init
 
 Для запуска из IntelliJ IDEA откройте корневой `pom.xml` как Maven-проект, выберите JDK 21 и запустите классы `NotificationsApplication`, `AccountsApplication`, `CashApplication`, `TransferApplication`, `GatewayApplication` и `FrontUiApplication`.
 
+Для запуска из JAR откройте для каждого модуля отдельный терминал в корне проекта и выполните `java -jar <модуль>/target/<модуль>-1.0-SNAPSHOT.jar`, подставив по очереди `notifications`, `accounts`, `cash`, `transfer`, `gateway` и `front-ui`.
 
 - Откройте `http://localhost:8080`. На странице Keycloak войдите как `andrey` с паролем `andrey-local-password` или как `diana` с паролем `diana-local-password`
 - При первом запуске у каждого клиента на счёте 100 рублей. Для проверки переведите 10 рублей со счёта Андрея Диане. У Андрея останется 90 рублей. Войдите как Диана в приватном окне браузера и проверьте, что у неё стало 110 рублей
