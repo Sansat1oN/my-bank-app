@@ -40,5 +40,17 @@ services:
     volumes:
       - ./keycloak/bank-realm.json:/opt/keycloak/data/import/bank-realm.json:ro
 
+  accounts-db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_DB: accounts
+      POSTGRES_USER: accounts
+      POSTGRES_PASSWORD: ${ACCOUNTS_DB_PASSWORD:-accounts-local-password}
+    ports:
+      - "127.0.0.1:5432:5432"
+    volumes:
+      - accounts-data:/var/lib/postgresql/data
+
 volumes:
   consul-data:
+  accounts-data:
