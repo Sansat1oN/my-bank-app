@@ -67,7 +67,8 @@ class GatewayRoutesTest {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"/internal/accounts", "/api/accounts/internal", "/api/notifications"})
+    @ValueSource(strings = {"/internal/accounts", "/internal/accounts/cash", "/internal/accounts/transfers",
+            "/internal/notifications", "/api/accounts/internal", "/api/notifications"})
     void skipsInternalRoutes(String path) {
         client.post().uri(path)
                 .header(HttpHeaders.AUTHORIZATION, AUTHORIZATION)

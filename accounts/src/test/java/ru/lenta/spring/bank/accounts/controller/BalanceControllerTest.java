@@ -123,9 +123,10 @@ class BalanceControllerTest {
         assertThat(balance("bob")).isEqualByComparingTo("100.00");
     }
 
-    @Test
-    void cashClientCannotTransfer() throws Exception {
-        assertThat(send("/transfers", "cash", transferBody("alice", "bob", "1.00"))).isEqualTo(403);
+    @ParameterizedTest
+    @ValueSource(strings = {"cash", "front-ui"})
+    void onlyTransferClientCanTransfer(String client) throws Exception {
+        assertThat(send("/transfers", client, transferBody("alice", "bob", "1.00"))).isEqualTo(403);
         assertThat(balance("alice")).isEqualByComparingTo("100.00");
         assertThat(balance("bob")).isEqualByComparingTo("100.00");
     }

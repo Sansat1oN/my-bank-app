@@ -80,6 +80,18 @@
     </dependencies>
 
     <build>
+        <testResources>
+            <testResource>
+                <directory>src/test/resources</directory>
+            </testResource>
+            <testResource>
+                <directory>${project.basedir}/../keycloak</directory>
+                <targetPath>keycloak</targetPath>
+                <includes>
+                    <include>bank-realm.json</include>
+                </includes>
+            </testResource>
+        </testResources>
         <plugins>
             <plugin>
                 <groupId>org.springframework.cloud</groupId>
