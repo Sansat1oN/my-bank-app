@@ -30,6 +30,12 @@ public class Account {
     protected Account() {
     }
 
+    public void updateProfile(String firstName, String lastName, LocalDate birthDate) {
+        this.firstName = firstName;
+        this.lastName = lastName;
+        this.birthDate = birthDate;
+    }
+
     public String getLogin() {
         return login;
     }

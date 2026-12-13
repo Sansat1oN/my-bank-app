@@ -1,5 +1,6 @@
 package ru.lenta.spring.bank.accounts.controller;
 
+import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
@@ -15,11 +16,13 @@ import org.springframework.test.json.JsonCompareMode;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.time.LocalDate;
 import java.util.List;
 import java.util.Map;
 
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -82,6 +85,42 @@ class AccountControllerTest {
     void requiresExistingAccount(String path) throws Exception {
         mvc.perform(get(path).header(HttpHeaders.AUTHORIZATION, bearer("unknown", "front-ui", "profile")))
                 .andExpect(status().isNotFound());
+    }
+
+    @Test
+    void updatesOnlyTheOwnersProfile() throws Exception {
+        String token = bearer("andrey", "front-ui", "profile");
+        String body = """
+                {"login":"diana","balance":999,"firstName":"Новое","lastName":"Имя","birthDate":"%s"}
+                """.formatted(LocalDate.now().minusYears(18).minusDays(1));
+        mvc.perform(put("/api/accounts/me").header(HttpHeaders.AUTHORIZATION, token)
+                        .contentType("application/json").content(body))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.login").value("andrey"))
+                .andExpect(jsonPath("$.balance").value(100));
+        mvc.perform(get("/api/accounts/me").header(HttpHeaders.AUTHORIZATION, token))
+                .andExpect(jsonPath("$.firstName").value("Новое"))
+                .andExpect(jsonPath("$.lastName").value("Имя"));
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"birthday", "minor", "future", "missing", "blankFirst", "blankLast", "invalidDate"})
+    void rejectsInvalidProfile(String example) throws Exception {
+        LocalDate boundary = LocalDate.now().minusYears(18);
+        String date = switch (example) {
+            case "birthday" -> boundary.toString();
+            case "minor" -> boundary.plusDays(1).toString();
+            case "future" -> LocalDate.now().plusDays(1).toString();
+            case "invalidDate" -> "2001-13-40";
+            default -> "2000-01-01";
+        };
+        String body = example.equals("missing") ? "{}" : """
+                {"firstName":"%s","lastName":"%s","birthDate":"%s"}
+                """.formatted(example.equals("blankFirst") ? " " : "Иван",
+                        example.equals("blankLast") ? "" : "Петров", date);
+        mvc.perform(put("/api/accounts/me").header(HttpHeaders.AUTHORIZATION, bearer("andrey", "front-ui", "profile"))
+                        .contentType("application/json").content(body))
+                .andExpect(status().isBadRequest());
     }
 
     private String bearer(String login, String client, String role) {

@@ -27,6 +27,8 @@ public class SecurityConfig {
                         .dispatcherTypeMatchers(DispatcherType.ERROR).permitAll()
                         .requestMatchers(HttpMethod.GET, "/api/accounts/me", "/api/accounts/recipients")
                         .access((authentication, request) -> new AuthorizationDecision(canReadProfile(authentication.get())))
+                        .requestMatchers(HttpMethod.PUT, "/api/accounts/me")
+                        .access((authentication, request) -> new AuthorizationDecision(canReadProfile(authentication.get())))
                         .anyRequest().denyAll())
                 .oauth2ResourceServer(resource -> resource.jwt(Customizer.withDefaults()))
                 .build();
