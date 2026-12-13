@@ -17,6 +17,8 @@ import org.springframework.web.client.RestClientException;
 import org.springframework.web.client.RestClientResponseException;
 import org.springframework.web.servlet.mvc.support.RedirectAttributes;
 import ru.lenta.spring.bank.frontui.client.AccountsClient;
+import ru.lenta.spring.bank.frontui.client.CashClient;
+import ru.lenta.spring.bank.frontui.dto.CashForm;
 import ru.lenta.spring.bank.frontui.dto.ProfileForm;
 
 import java.io.IOException;
@@ -24,9 +26,11 @@ import java.io.IOException;
 @Controller
 public class MainController {
     private final AccountsClient accounts;
+    private final CashClient cash;
 
-    public MainController(AccountsClient accounts) {
+    public MainController(AccountsClient accounts, CashClient cash) {
         this.accounts = accounts;
+        this.cash = cash;
     }
 
     @GetMapping("/")
@@ -57,10 +61,40 @@ public class MainController {
         return "redirect:/account";
     }
 
+    @PostMapping("/cash")
+    public String applyCash(@RegisteredOAuth2AuthorizedClient("keycloak") OAuth2AuthorizedClient client,
+                            @Valid @ModelAttribute("cashForm") CashForm form, BindingResult errors,
+                            Model model, RedirectAttributes redirect) {
+        String token = client.getAccessToken().getTokenValue();
+        if (errors.hasErrors()) {
+            return accountPage(token, model);
+        }
+        try {
+            var balance = cash.apply(token, form);
+            String action = form.action() == CashForm.CashAction.PUT ? "Положено" : "Снято";
+            redirect.addFlashAttribute("cashInfo", "%s %s руб. Остаток: %s руб.".formatted(
+                    action, form.value().toPlainString(), balance.toPlainString()));
+        } catch (HttpClientErrorException ex) {
+            String message = switch (ex.getStatusCode().value()) {
+                case 400 -> "Проверьте сумму операции";
+                case 409 -> form.action() == CashForm.CashAction.GET
+                        ? "Недостаточно средств на счёте" : "Превышен максимальный баланс счёта";
+                default -> throw ex;
+            };
+            redirect.addFlashAttribute("cashError", message);
+        } catch (RestClientException | IllegalStateException ex) {
+            redirect.addFlashAttribute("cashError", "Не удалось подтвердить операцию. Проверьте остаток на счёте.");
+        }
+        return "redirect:/account";
+    }
+
     private String accountPage(String token, Model model) {
         var profile = accounts.getProfile(token);
         if (!model.containsAttribute("profileForm")) {
             model.addAttribute("profileForm", new ProfileForm(profile.lastName(), profile.firstName(), profile.birthDate()));
+        }
+        if (!model.containsAttribute("cashForm")) {
+            model.addAttribute("cashForm", new CashForm(null, null));
         }
         model.addAttribute("sum", profile.balance().toPlainString());
         model.addAttribute("accounts", accounts.getRecipients(token));

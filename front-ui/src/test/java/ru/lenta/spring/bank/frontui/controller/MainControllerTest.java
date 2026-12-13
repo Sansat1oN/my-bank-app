@@ -62,6 +62,8 @@ class MainControllerTest {
     private static HttpServer gateway;
     private static final ObjectMapper JSON = new ObjectMapper();
     private static final List<JsonNode> updates = new CopyOnWriteArrayList<>();
+    private static final List<JsonNode> cashRequests = new CopyOnWriteArrayList<>();
+    private static volatile int cashStatus;
 
     @DynamicPropertySource
     static void registerGateway(DynamicPropertyRegistry registry) throws IOException {
@@ -96,6 +98,15 @@ class MainControllerTest {
                 default -> respond(exchange, 403, "{}");
             }
         });
+        gateway.createContext("/api/cash", exchange -> {
+            if (!"POST".equals(exchange.getRequestMethod())
+                    || !"Bearer andrey-token".equals(exchange.getRequestHeaders().getFirst(HttpHeaders.AUTHORIZATION))) {
+                respond(exchange, 403, "{}");
+                return;
+            }
+            cashRequests.add(JSON.readTree(exchange.getRequestBody()));
+            respond(exchange, cashStatus, cashStatus == 200 ? "{\"balance\":9007199254740992.01}" : "{}");
+        });
         gateway.start();
         registry.add("spring.cloud.discovery.client.simple.instances.gateway[0].uri",
                 () -> "http://127.0.0.1:" + gateway.getAddress().getPort());
@@ -109,6 +120,8 @@ class MainControllerTest {
     @BeforeEach
     void resetUpdates() {
         updates.clear();
+        cashRequests.clear();
+        cashStatus = 200;
     }
 
     @Test
@@ -191,6 +204,52 @@ class MainControllerTest {
                         .param("lastName", "Петров").param("birthDate", "2001-01-01"))
                 .andExpect(status().isForbidden());
         assertThat(updates).isEmpty();
+    }
+
+    @ParameterizedTest
+    @CsvSource({"PUT, DEPOSIT, Положено", "GET, WITHDRAW, Снято"})
+    void submitsCashOnceAndRedirectsWithConfirmedBalance(String button, String action, String label) throws Exception {
+        authorize("andrey");
+        mvc.perform(post("/cash").with(user("andrey")).with(csrf())
+                        .param("value", "12.34").param("action", button).param("login", "diana"))
+                .andExpect(redirectedUrl("/account"))
+                .andExpect(flash().attribute("cashInfo", label + " 12.34 руб. Остаток: 9007199254740992.01 руб."));
+        assertThat(cashRequests).containsExactly(JSON.readTree("""
+                {"amount":12.34,"action":"%s"}
+                """.formatted(action)));
+    }
+
+    @ParameterizedTest
+    @CsvSource({"GET, 409, Недостаточно средств на счёте", "PUT, 409, Превышен максимальный баланс счёта",
+            "GET, 400, Проверьте сумму операции",
+            "PUT, 503, Не удалось подтвердить операцию. Проверьте остаток на счёте."})
+    void showsCashFailureWithoutRepeatingRequest(String action, int statusCode, String message) throws Exception {
+        authorize("andrey");
+        cashStatus = statusCode;
+        var result = mvc.perform(post("/cash").with(user("andrey")).with(csrf()).param("action", action).param("value", "1.01"))
+                .andExpect(redirectedUrl("/account")).andExpect(flash().attribute("cashError", message)).andReturn();
+        mvc.perform(get("/account").with(user("andrey")).flashAttrs(result.getFlashMap()))
+                .andExpect(status().isOk()).andExpect(content().string(containsString(message)));
+        assertThat(cashRequests).hasSize(1);
+    }
+
+    @ParameterizedTest
+    @CsvSource({"'',PUT,Введите сумму", "0,GET,Сумма должна быть больше нуля", "-1,PUT,Сумма должна быть больше нуля",
+            "0.001,GET,Допустимо до 17 цифр", "100000000000000000,PUT,Допустимо до 17 цифр",
+            "abc,GET,Введите корректную сумму", "1,OTHER,Выберите пополнение или снятие"})
+    void rejectsInvalidCashFormWithoutCallingCash(String amount, String action, String message) throws Exception {
+        authorize("andrey");
+        mvc.perform(post("/cash").with(user("andrey")).with(csrf()).param("value", amount).param("action", action))
+                .andExpect(status().isOk()).andExpect(content().string(containsString(message)));
+        assertThat(cashRequests).isEmpty();
+    }
+
+    @Test
+    void requiresCsrfForCash() throws Exception {
+        authorize("andrey");
+        mvc.perform(post("/cash").with(user("andrey")).param("action", "PUT").param("value", "0.01"))
+                .andExpect(status().isForbidden());
+        assertThat(cashRequests).isEmpty();
     }
 
     private void authorize(String login) {
