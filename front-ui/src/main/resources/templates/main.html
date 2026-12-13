@@ -1,0 +1,49 @@
+<!DOCTYPE html>
+<html lang="ru" xmlns:th="http://www.thymeleaf.org">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Банк</title>
+    <link rel="stylesheet" th:href="@{/webjars/bootstrap/5.3.8/css/bootstrap.min.css}">
+</head>
+<body class="bg-light">
+<main class="container p-2">
+    <div class="row p-2">
+        <div class="col">
+            <h1 class="h2"><span class="badge text-bg-info">Банк</span></h1>
+        </div>
+    </div>
+    <div class="row p-2">
+        <div class="col">
+            <section class="card">
+                <h2 class="card-header h5">Обо мне</h2>
+                <div class="card-body">
+                    <dl class="mb-0">
+                        <dt>Фамилия Имя</dt>
+                        <dd id="name" th:text="${name}"></dd>
+                        <dt>Дата рождения</dt>
+                        <dd id="birthdate"><time th:datetime="${birthdate}" th:text="${birthdate}"></time></dd>
+                        <dt>Сумма на счету, руб.</dt>
+                        <dd id="sum" class="mb-0" th:text="${sum}"></dd>
+                    </dl>
+                </div>
+            </section>
+        </div>
+    </div>
+    <div class="row p-2">
+        <div class="col">
+            <section class="card">
+                <h2 class="card-header h5">Переводы</h2>
+                <div class="card-body">
+                    <label class="form-label" for="to_account">Кому</label>
+                    <select class="form-select" id="to_account" name="login" th:disabled="${accounts.isEmpty()}">
+                        <option th:if="${accounts.isEmpty()}" value="">Нет доступных получателей</option>
+                        <option th:each="account : ${accounts}" th:value="${account.login}" th:text="${account.name()}"></option>
+                    </select>
+                </div>
+            </section>
+        </div>
+    </div>
+</main>
+</body>
+</html>
