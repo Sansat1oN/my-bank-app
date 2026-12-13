@@ -1,0 +1,28 @@
+services:
+  consul:
+    image: hashicorp/consul:1.22.7
+    command: ["agent", "-server", "-bootstrap-expect=1", "-node=bank-consul", "-client=0.0.0.0", "-data-dir=/consul/data"]
+    ports:
+      - "127.0.0.1:8500:8500"
+    volumes:
+      - consul-data:/consul/data
+
+  consul-init:
+    image: hashicorp/consul:1.22.7
+    depends_on:
+      - consul
+    environment:
+      CONSUL_HTTP_ADDR: http://consul:8500
+    entrypoint: ["/bin/sh", "-ec"]
+    command:
+      - |
+        for attempt in $$(seq 1 30); do
+          if consul kv put config/application/spring.cloud.consul.discovery.register-health-check false; then
+            exit 0
+          fi
+          sleep 1
+        done
+        exit 1
+
+volumes:
+  consul-data:
