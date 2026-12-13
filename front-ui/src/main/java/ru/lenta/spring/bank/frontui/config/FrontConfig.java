@@ -33,7 +33,7 @@ public class FrontConfig {
     RestClient.Builder gatewayRestClientBuilder() {
         var client = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(2)).build();
         var requests = new JdkClientHttpRequestFactory(client);
-        requests.setReadTimeout(Duration.ofSeconds(3));
+        requests.setReadTimeout(Duration.ofSeconds(20));
         return RestClient.builder().requestFactory(requests)
                 .defaultStatusHandler(status -> status.is3xxRedirection(), (request, response) -> {
                     throw new RestClientException("Неожиданное перенаправление от Gateway");

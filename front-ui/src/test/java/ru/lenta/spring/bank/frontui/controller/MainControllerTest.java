@@ -64,6 +64,8 @@ class MainControllerTest {
     private static final List<JsonNode> updates = new CopyOnWriteArrayList<>();
     private static final List<JsonNode> cashRequests = new CopyOnWriteArrayList<>();
     private static volatile int cashStatus;
+    private static final List<JsonNode> transferRequests = new CopyOnWriteArrayList<>();
+    private static volatile int transferStatus;
 
     @DynamicPropertySource
     static void registerGateway(DynamicPropertyRegistry registry) throws IOException {
@@ -107,6 +109,15 @@ class MainControllerTest {
             cashRequests.add(JSON.readTree(exchange.getRequestBody()));
             respond(exchange, cashStatus, cashStatus == 200 ? "{\"balance\":9007199254740992.01}" : "{}");
         });
+        gateway.createContext("/api/transfers", exchange -> {
+            if (!"POST".equals(exchange.getRequestMethod())
+                    || !"Bearer andrey-token".equals(exchange.getRequestHeaders().getFirst(HttpHeaders.AUTHORIZATION))) {
+                respond(exchange, 403, "{}");
+                return;
+            }
+            transferRequests.add(JSON.readTree(exchange.getRequestBody()));
+            respond(exchange, transferStatus, transferStatus == 200 ? "{\"balance\":9007199254740992.01}" : "{}");
+        });
         gateway.start();
         registry.add("spring.cloud.discovery.client.simple.instances.gateway[0].uri",
                 () -> "http://127.0.0.1:" + gateway.getAddress().getPort());
@@ -122,6 +133,8 @@ class MainControllerTest {
         updates.clear();
         cashRequests.clear();
         cashStatus = 200;
+        transferRequests.clear();
+        transferStatus = 200;
     }
 
     @Test
@@ -250,6 +263,53 @@ class MainControllerTest {
         mvc.perform(post("/cash").with(user("andrey")).param("action", "PUT").param("value", "0.01"))
                 .andExpect(status().isForbidden());
         assertThat(cashRequests).isEmpty();
+    }
+
+    @Test
+    void submitsRecipientAndAmountOnceWithCurrentUsersToken() throws Exception {
+        authorize("andrey");
+        var result = mvc.perform(post("/transfer").with(user("andrey")).with(csrf())
+                        .param("value", "12.34").param("login", "diana").param("sender", "someone"))
+                .andExpect(redirectedUrl("/account")).andReturn();
+        mvc.perform(get("/account").with(user("andrey")).flashAttrs(result.getFlashMap()))
+                .andExpect(status().isOk()).andExpect(content().string(containsString(
+                        "Переведено 12.34 руб. Получатель: diana. Остаток: 9007199254740992.01 руб.")));
+        assertThat(transferRequests).containsExactly(JSON.readTree("""
+                {"amount":12.34,"recipient":"diana"}
+                """));
+    }
+
+    @ParameterizedTest
+    @CsvSource({"'',1,Выберите получателя", "diana,'',Введите сумму перевода", "diana,abc,Введите корректную сумму перевода",
+            "diana,0,Сумма перевода должна быть больше нуля", "diana,-1,Сумма перевода должна быть больше нуля",
+            "diana,0.001,Допустимо до 17 цифр", "diana,100000000000000000,Допустимо до 17 цифр"})
+    void rejectsInvalidTransferBeforeSending(String login, String value, String error) throws Exception {
+        authorize("andrey");
+        mvc.perform(post("/transfer").with(user("andrey")).with(csrf()).param("login", login).param("value", value))
+                .andExpect(status().isOk()).andExpect(content().string(containsString(error)));
+        assertThat(transferRequests).isEmpty();
+    }
+
+    @ParameterizedTest
+    @CsvSource({"400,Проверьте сумму и выберите другого получателя", "404,Счёт для перевода не найден",
+            "409,Перевод отклонён: недостаточно средств или превышен лимит счёта получателя",
+            "503,Не удалось подтвердить перевод. Проверьте остаток на счёте."})
+    void displaysTransferFailureAfterRedirect(int statusCode, String error) throws Exception {
+        authorize("andrey");
+        transferStatus = statusCode;
+        var result = mvc.perform(post("/transfer").with(user("andrey")).with(csrf()).param("login", "diana").param("value", "1.01"))
+                .andExpect(redirectedUrl("/account")).andExpect(flash().attribute("transferError", error)).andReturn();
+        mvc.perform(get("/account").with(user("andrey")).flashAttrs(result.getFlashMap()))
+                .andExpect(status().isOk()).andExpect(content().string(containsString(error)));
+        assertThat(transferRequests).hasSize(1);
+    }
+
+    @Test
+    void requiresCsrfForTransfers() throws Exception {
+        authorize("andrey");
+        mvc.perform(post("/transfer").with(user("andrey")).param("login", "diana").param("value", "1"))
+                .andExpect(status().isForbidden());
+        assertThat(transferRequests).isEmpty();
     }
 
     private void authorize(String login) {

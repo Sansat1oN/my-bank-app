@@ -73,11 +73,28 @@
             <section class="card">
                 <h2 class="card-header h5">Переводы</h2>
                 <div class="card-body">
-                    <label class="form-label" for="to_account">Кому</label>
-                    <select class="form-select" id="to_account" name="login" th:disabled="${accounts.isEmpty()}">
-                        <option th:if="${accounts.isEmpty()}" value="">Нет доступных получателей</option>
-                        <option th:each="account : ${accounts}" th:value="${account.login}" th:text="${account.name()}"></option>
-                    </select>
+                    <form th:action="@{/transfer}" th:object="${transferForm}" method="post">
+                        <div class="alert alert-success" role="status" th:if="${transferInfo}" th:text="${transferInfo}"></div>
+                        <div class="alert alert-danger" role="alert" th:if="${transferError}" th:text="${transferError}"></div>
+                        <ul class="alert alert-danger list-unstyled" role="alert" th:if="${#fields.hasAnyErrors()}">
+                            <li th:each="error : ${#fields.allErrors()}" th:text="${error}"></li>
+                        </ul>
+                        <fieldset th:disabled="${accounts.isEmpty()}">
+                            <div class="mb-3">
+                                <label class="form-label" for="to_account">Кому</label>
+                                <select class="form-select" id="to_account" th:field="*{login}" required>
+                                    <option value="" th:text="${accounts.isEmpty() ? 'Нет доступных получателей' : 'Выберите получателя'}"></option>
+                                    <option th:each="account : ${accounts}" th:value="${account.login}" th:text="${account.name()}"></option>
+                                </select>
+                            </div>
+                            <div class="mb-3">
+                                <label class="form-label" for="transfer_value">Сумма перевода, руб.</label>
+                                <input class="form-control" type="number" id="transfer_value" th:field="*{value}" min="0.01"
+                                       max="99999999999999999.99" step="0.01" required>
+                            </div>
+                            <button class="btn btn-primary" type="submit">Перевести</button>
+                        </fieldset>
+                    </form>
                 </div>
             </section>
         </div>

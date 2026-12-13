@@ -17,20 +17,21 @@ import org.springframework.web.client.RestClientException;
 import org.springframework.web.client.RestClientResponseException;
 import org.springframework.web.servlet.mvc.support.RedirectAttributes;
 import ru.lenta.spring.bank.frontui.client.AccountsClient;
-import ru.lenta.spring.bank.frontui.client.CashClient;
+import ru.lenta.spring.bank.frontui.client.PaymentsClient;
 import ru.lenta.spring.bank.frontui.dto.CashForm;
 import ru.lenta.spring.bank.frontui.dto.ProfileForm;
+import ru.lenta.spring.bank.frontui.dto.TransferForm;
 
 import java.io.IOException;
 
 @Controller
 public class MainController {
     private final AccountsClient accounts;
-    private final CashClient cash;
+    private final PaymentsClient payments;
 
-    public MainController(AccountsClient accounts, CashClient cash) {
+    public MainController(AccountsClient accounts, PaymentsClient payments) {
         this.accounts = accounts;
-        this.cash = cash;
+        this.payments = payments;
     }
 
     @GetMapping("/")
@@ -70,7 +71,7 @@ public class MainController {
             return accountPage(token, model);
         }
         try {
-            var balance = cash.apply(token, form);
+            var balance = payments.applyCash(token, form);
             String action = form.action() == CashForm.CashAction.PUT ? "Положено" : "Снято";
             redirect.addFlashAttribute("cashInfo", "%s %s руб. Остаток: %s руб.".formatted(
                     action, form.value().toPlainString(), balance.toPlainString()));
@@ -88,6 +89,32 @@ public class MainController {
         return "redirect:/account";
     }
 
+    @PostMapping("/transfer")
+    public String transfer(@RegisteredOAuth2AuthorizedClient("keycloak") OAuth2AuthorizedClient client,
+                           @Valid @ModelAttribute("transferForm") TransferForm form, BindingResult errors,
+                           Model model, RedirectAttributes redirect) {
+        String token = client.getAccessToken().getTokenValue();
+        if (errors.hasErrors()) {
+            return accountPage(token, model);
+        }
+        try {
+            var balance = payments.transfer(token, form);
+            redirect.addFlashAttribute("transferInfo", "Переведено %s руб. Получатель: %s. Остаток: %s руб."
+                    .formatted(form.value().toPlainString(), form.login(), balance.toPlainString()));
+        } catch (HttpClientErrorException ex) {
+            String message = switch (ex.getStatusCode().value()) {
+                case 400 -> "Проверьте сумму и выберите другого получателя";
+                case 404 -> "Счёт для перевода не найден";
+                case 409 -> "Перевод отклонён: недостаточно средств или превышен лимит счёта получателя";
+                default -> throw ex;
+            };
+            redirect.addFlashAttribute("transferError", message);
+        } catch (RestClientException | IllegalStateException ex) {
+            redirect.addFlashAttribute("transferError", "Не удалось подтвердить перевод. Проверьте остаток на счёте.");
+        }
+        return "redirect:/account";
+    }
+
     private String accountPage(String token, Model model) {
         var profile = accounts.getProfile(token);
         if (!model.containsAttribute("profileForm")) {
@@ -97,6 +124,9 @@ public class MainController {
             model.addAttribute("cashForm", new CashForm(null, null));
         }
         model.addAttribute("sum", profile.balance().toPlainString());
+        if (!model.containsAttribute("transferForm")) {
+            model.addAttribute("transferForm", new TransferForm(null, null));
+        }
         model.addAttribute("accounts", accounts.getRecipients(token));
         return "main";
     }
