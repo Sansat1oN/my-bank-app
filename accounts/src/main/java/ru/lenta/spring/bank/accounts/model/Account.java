@@ -52,6 +52,10 @@ public class Account {
         return birthDate;
     }
 
+    public void setBalance(BigDecimal balance) {
+        this.balance = balance;
+    }
+
     public BigDecimal getBalance() {
         return balance;
     }
