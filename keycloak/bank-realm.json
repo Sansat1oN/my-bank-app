@@ -1,0 +1,249 @@
+{
+  "realm": "bank",
+  "enabled": true,
+  "roles": {
+    "client": {
+      "accounts": [
+        {
+          "name": "profile"
+        },
+        {
+          "name": "adjust-balance"
+        },
+        {
+          "name": "transfer-balance"
+        }
+      ],
+      "cash": [
+        {
+          "name": "operate"
+        }
+      ],
+      "transfer": [
+        {
+          "name": "initiate"
+        }
+      ],
+      "notifications": [
+        {
+          "name": "send"
+        }
+      ]
+    }
+  },
+  "clients": [
+    {
+      "clientId": "front-ui",
+      "protocol": "openid-connect",
+      "publicClient": false,
+      "secret": "${FRONT_UI_CLIENT_SECRET}",
+      "standardFlowEnabled": true,
+      "serviceAccountsEnabled": false,
+      "directAccessGrantsEnabled": false,
+      "fullScopeAllowed": false,
+      "redirectUris": [
+        "http://localhost:8080/login/oauth2/code/keycloak"
+      ],
+      "defaultClientScopes": [
+        "basic",
+        "profile",
+        "roles"
+      ]
+    },
+    {
+      "clientId": "accounts",
+      "protocol": "openid-connect",
+      "publicClient": false,
+      "secret": "${ACCOUNTS_CLIENT_SECRET}",
+      "standardFlowEnabled": false,
+      "serviceAccountsEnabled": true,
+      "directAccessGrantsEnabled": false,
+      "fullScopeAllowed": false,
+      "defaultClientScopes": [
+        "basic",
+        "roles"
+      ]
+    },
+    {
+      "clientId": "cash",
+      "protocol": "openid-connect",
+      "publicClient": false,
+      "secret": "${CASH_CLIENT_SECRET}",
+      "standardFlowEnabled": false,
+      "serviceAccountsEnabled": true,
+      "directAccessGrantsEnabled": false,
+      "fullScopeAllowed": false,
+      "defaultClientScopes": [
+        "basic",
+        "roles"
+      ]
+    },
+    {
+      "clientId": "transfer",
+      "protocol": "openid-connect",
+      "publicClient": false,
+      "secret": "${TRANSFER_CLIENT_SECRET}",
+      "standardFlowEnabled": false,
+      "serviceAccountsEnabled": true,
+      "directAccessGrantsEnabled": false,
+      "fullScopeAllowed": false,
+      "defaultClientScopes": [
+        "basic",
+        "roles"
+      ]
+    },
+    {
+      "clientId": "notifications",
+      "protocol": "openid-connect",
+      "bearerOnly": true,
+      "standardFlowEnabled": false,
+      "directAccessGrantsEnabled": false
+    }
+  ],
+  "clientScopeMappings": {
+    "accounts": [
+      {
+        "client": "front-ui",
+        "roles": [
+          "profile"
+        ]
+      },
+      {
+        "client": "cash",
+        "roles": [
+          "adjust-balance"
+        ]
+      },
+      {
+        "client": "transfer",
+        "roles": [
+          "transfer-balance"
+        ]
+      }
+    ],
+    "cash": [
+      {
+        "client": "front-ui",
+        "roles": [
+          "operate"
+        ]
+      }
+    ],
+    "transfer": [
+      {
+        "client": "front-ui",
+        "roles": [
+          "initiate"
+        ]
+      }
+    ],
+    "notifications": [
+      {
+        "client": "accounts",
+        "roles": [
+          "send"
+        ]
+      },
+      {
+        "client": "cash",
+        "roles": [
+          "send"
+        ]
+      },
+      {
+        "client": "transfer",
+        "roles": [
+          "send"
+        ]
+      }
+    ]
+  },
+  "users": [
+    {
+      "username": "andrey",
+      "firstName": "Андрей",
+      "lastName": "Петров",
+      "email": "andrey@example.test",
+      "enabled": true,
+      "credentials": [
+        {
+          "type": "password",
+          "value": "${ANDREY_PASSWORD}",
+          "temporary": false
+        }
+      ],
+      "clientRoles": {
+        "accounts": [
+          "profile"
+        ],
+        "cash": [
+          "operate"
+        ],
+        "transfer": [
+          "initiate"
+        ]
+      }
+    },
+    {
+      "username": "diana",
+      "firstName": "Диана",
+      "lastName": "Соколова",
+      "email": "diana@example.test",
+      "enabled": true,
+      "credentials": [
+        {
+          "type": "password",
+          "value": "${DIANA_PASSWORD}",
+          "temporary": false
+        }
+      ],
+      "clientRoles": {
+        "accounts": [
+          "profile"
+        ],
+        "cash": [
+          "operate"
+        ],
+        "transfer": [
+          "initiate"
+        ]
+      }
+    },
+    {
+      "username": "service-account-accounts",
+      "enabled": true,
+      "serviceAccountClientId": "accounts",
+      "clientRoles": {
+        "notifications": [
+          "send"
+        ]
+      }
+    },
+    {
+      "username": "service-account-cash",
+      "enabled": true,
+      "serviceAccountClientId": "cash",
+      "clientRoles": {
+        "accounts": [
+          "adjust-balance"
+        ],
+        "notifications": [
+          "send"
+        ]
+      }
+    },
+    {
+      "username": "service-account-transfer",
+      "enabled": true,
+      "serviceAccountClientId": "transfer",
+      "clientRoles": {
+        "accounts": [
+          "transfer-balance"
+        ],
+        "notifications": [
+          "send"
+        ]
+      }
+    }
+  ]
+}

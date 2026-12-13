@@ -1,0 +1,104 @@
+<!DOCTYPE html>
+<html lang="ru" xmlns:th="http://www.thymeleaf.org">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Банк</title>
+    <link rel="stylesheet" th:href="@{/webjars/bootstrap/5.3.8/css/bootstrap.min.css}">
+</head>
+<body class="bg-light">
+<main class="container p-2">
+    <div class="row p-2">
+        <div class="col">
+            <h1 class="h2"><span class="badge text-bg-info">Банк</span></h1>
+        </div>
+    </div>
+    <div class="row p-2">
+        <div class="col">
+            <section class="card">
+                <h2 class="card-header h5">Обо мне</h2>
+                <div class="card-body">
+                    <form th:action="@{/account}" th:object="${profileForm}" method="post">
+                        <div class="alert alert-success" role="status" th:if="${profileSaved}">Данные профиля сохранены</div>
+                        <ul class="alert alert-danger list-unstyled" role="alert" th:if="${#fields.hasAnyErrors()}">
+                            <li th:each="error : ${#fields.allErrors()}" th:text="${error}"></li>
+                        </ul>
+                        <div class="mb-3">
+                            <label class="form-label" for="lastName">Фамилия</label>
+                            <input class="form-control" type="text" th:field="*{lastName}" maxlength="255" required>
+                        </div>
+                        <div class="mb-3">
+                            <label class="form-label" for="firstName">Имя</label>
+                            <input class="form-control" type="text" th:field="*{firstName}" maxlength="255" required>
+                        </div>
+                        <div class="mb-3">
+                            <label class="form-label" for="birthDate">Дата рождения</label>
+                            <input class="form-control" type="date" th:field="*{birthDate}" required>
+                        </div>
+                        <dl>
+                            <dt>Сумма на счету, руб.</dt>
+                            <dd id="sum" th:text="${sum}"></dd>
+                        </dl>
+                        <button class="btn btn-primary" type="submit">Сохранить изменения</button>
+                    </form>
+                </div>
+            </section>
+        </div>
+    </div>
+    <div class="row p-2">
+        <div class="col">
+            <section class="card">
+                <h2 class="card-header h5">Операции с наличными</h2>
+                <div class="card-body">
+                    <form th:action="@{/cash}" th:object="${cashForm}" method="post">
+                        <div class="alert alert-success" role="status" th:if="${cashInfo}" th:text="${cashInfo}"></div>
+                        <div class="alert alert-danger" role="alert" th:if="${cashError}" th:text="${cashError}"></div>
+                        <ul class="alert alert-danger list-unstyled" role="alert" th:if="${#fields.hasAnyErrors()}">
+                            <li th:each="error : ${#fields.allErrors()}" th:text="${error}"></li>
+                        </ul>
+                        <div class="mb-3">
+                            <label class="form-label" for="cash_value">Сумма, руб.</label>
+                            <input class="form-control" type="number" id="cash_value" th:field="*{value}" min="0.01"
+                                   max="99999999999999999.99" step="0.01" required>
+                        </div>
+                        <button class="btn btn-primary" type="submit" name="action" value="PUT">Положить</button>
+                        <button class="btn btn-secondary" type="submit" name="action" value="GET">Снять</button>
+                    </form>
+                </div>
+            </section>
+        </div>
+    </div>
+    <div class="row p-2">
+        <div class="col">
+            <section class="card">
+                <h2 class="card-header h5">Переводы</h2>
+                <div class="card-body">
+                    <form th:action="@{/transfer}" th:object="${transferForm}" method="post">
+                        <div class="alert alert-success" role="status" th:if="${transferInfo}" th:text="${transferInfo}"></div>
+                        <div class="alert alert-danger" role="alert" th:if="${transferError}" th:text="${transferError}"></div>
+                        <ul class="alert alert-danger list-unstyled" role="alert" th:if="${#fields.hasAnyErrors()}">
+                            <li th:each="error : ${#fields.allErrors()}" th:text="${error}"></li>
+                        </ul>
+                        <fieldset th:disabled="${accounts.isEmpty()}">
+                            <div class="mb-3">
+                                <label class="form-label" for="to_account">Кому</label>
+                                <select class="form-select" id="to_account" th:field="*{login}" required>
+                                    <option value="" th:text="${accounts.isEmpty() ? 'Нет доступных получателей' : 'Выберите получателя'}"></option>
+                                    <option th:each="account : ${accounts}" th:value="${account.login}" th:text="${account.name()}"></option>
+                                </select>
+                            </div>
+                            <div class="mb-3">
+                                <label class="form-label" for="transfer_value">Сумма перевода, руб.</label>
+                                <input class="form-control" type="number" id="transfer_value" th:field="*{value}" min="0.01"
+                                       max="99999999999999999.99" step="0.01" required>
+                            </div>
+                            <button class="btn btn-primary" type="submit">Перевести</button>
+                        </fieldset>
+                    </form>
+                </div>
+            </section>
+        </div>
+    </div>
+</main>
+</body>
+</html>

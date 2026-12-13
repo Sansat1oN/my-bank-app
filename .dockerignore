@@ -1,0 +1,16 @@
+**
+!pom.xml
+!mvnw
+!.mvn/wrapper/maven-wrapper.properties
+!front-ui/pom.xml
+!front-ui/src/**
+!gateway/pom.xml
+!gateway/src/**
+!accounts/pom.xml
+!accounts/src/**
+!cash/pom.xml
+!cash/src/**
+!transfer/pom.xml
+!transfer/src/**
+!notifications/pom.xml
+!notifications/src/**

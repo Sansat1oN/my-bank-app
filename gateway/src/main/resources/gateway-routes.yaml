@@ -1,0 +1,13 @@
+spring.cloud.gateway.server.webflux.routes:
+  - id: accounts
+    uri: lb://accounts
+    predicates:
+      - Path=/api/accounts/me,/api/accounts/recipients
+  - id: cash
+    uri: lb://cash
+    predicates:
+      - Path=/api/cash
+  - id: transfer
+    uri: lb://transfer
+    predicates:
+      - Path=/api/transfers
