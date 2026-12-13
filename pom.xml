@@ -50,10 +50,63 @@
                 <type>pom</type>
                 <scope>import</scope>
             </dependency>
+            <dependency>
+                <groupId>ru.lenta.spring</groupId>
+                <artifactId>accounts</artifactId>
+                <version>${project.version}</version>
+                <classifier>stubs</classifier>
+                <exclusions>
+                    <exclusion>
+                        <groupId>*</groupId>
+                        <artifactId>*</artifactId>
+                    </exclusion>
+                </exclusions>
+                <scope>test</scope>
+            </dependency>
+            <dependency>
+                <groupId>ru.lenta.spring</groupId>
+                <artifactId>notifications</artifactId>
+                <version>${project.version}</version>
+                <classifier>stubs</classifier>
+                <exclusions>
+                    <exclusion>
+                        <groupId>*</groupId>
+                        <artifactId>*</artifactId>
+                    </exclusion>
+                </exclusions>
+                <scope>test</scope>
+            </dependency>
         </dependencies>
     </dependencyManagement>
 
     <build>
+        <pluginManagement>
+            <plugins>
+                <plugin>
+                    <groupId>org.springframework.cloud</groupId>
+                    <artifactId>spring-cloud-contract-maven-plugin</artifactId>
+                    <version>4.3.4</version>
+                    <configuration>
+                        <baseClassForTests>ru.lenta.spring.bank.${project.artifactId}.contract.InternalContractBase</baseClassForTests>
+                    </configuration>
+                    <executions>
+                        <execution>
+                            <goals>
+                                <goal>generateTests</goal>
+                                <goal>convert</goal>
+                            </goals>
+                        </execution>
+                        <execution>
+                            <id>attach-contract-stubs</id>
+                            <phase>test-compile</phase>
+                            <goals>
+                                <goal>generateStubs</goal>
+                            </goals>
+                        </execution>
+                    </executions>
+                </plugin>
+            </plugins>
+        </pluginManagement>
         <plugins>
             <plugin>
                 <groupId>org.springframework.boot</groupId>
