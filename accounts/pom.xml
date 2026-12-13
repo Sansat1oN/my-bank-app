@@ -84,6 +84,9 @@
             <plugin>
                 <groupId>org.springframework.cloud</groupId>
                 <artifactId>spring-cloud-contract-maven-plugin</artifactId>
+                <configuration>
+                    <baseClassForTests>ru.lenta.spring.bank.accounts.contract.AccountsContractBase</baseClassForTests>
+                </configuration>
             </plugin>
         </plugins>
     </build>

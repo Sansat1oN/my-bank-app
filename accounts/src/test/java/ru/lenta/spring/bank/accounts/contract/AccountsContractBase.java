@@ -22,7 +22,7 @@ import static org.mockito.Mockito.when;
 })
 @Transactional
 @AutoConfigureMockMvc
-public abstract class InternalContractBase {
+public abstract class AccountsContractBase {
 
     @Autowired
     private MockMvc mvc;
@@ -35,11 +35,13 @@ public abstract class InternalContractBase {
         RestAssuredMockMvc.mockMvc(mvc);
         authorize("cash", "adjust-balance");
         authorize("transfer", "transfer-balance");
+        authorize("front-ui", "profile");
     }
 
     private void authorize(String client, String role) {
         String token = client + "-token";
         var jwt = Jwt.withTokenValue(token).header("alg", "RS256").subject(client)
+                .claim("preferred_username", "andrey")
                 .claim("azp", client).claim("resource_access", Map.of("accounts", Map.of("roles", List.of(role))))
                 .build();
         when(decoder.decode(token)).thenReturn(jwt);

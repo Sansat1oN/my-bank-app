@@ -76,6 +76,32 @@
                 </exclusions>
                 <scope>test</scope>
             </dependency>
+            <dependency>
+                <groupId>ru.lenta.spring</groupId>
+                <artifactId>cash</artifactId>
+                <version>${project.version}</version>
+                <classifier>stubs</classifier>
+                <exclusions>
+                    <exclusion>
+                        <groupId>*</groupId>
+                        <artifactId>*</artifactId>
+                    </exclusion>
+                </exclusions>
+                <scope>test</scope>
+            </dependency>
+            <dependency>
+                <groupId>ru.lenta.spring</groupId>
+                <artifactId>transfer</artifactId>
+                <version>${project.version}</version>
+                <classifier>stubs</classifier>
+                <exclusions>
+                    <exclusion>
+                        <groupId>*</groupId>
+                        <artifactId>*</artifactId>
+                    </exclusion>
+                </exclusions>
+                <scope>test</scope>
+            </dependency>
         </dependencies>
     </dependencyManagement>
 
