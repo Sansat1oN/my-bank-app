@@ -8,6 +8,7 @@ import ru.lenta.spring.bank.accounts.dto.AccountProfile;
 import ru.lenta.spring.bank.accounts.dto.ProfileUpdate;
 import ru.lenta.spring.bank.accounts.dto.Recipient;
 import ru.lenta.spring.bank.accounts.model.Account;
+import ru.lenta.spring.bank.accounts.outbox.NotificationOutbox;
 import ru.lenta.spring.bank.accounts.repository.AccountRepository;
 
 import java.util.List;
@@ -18,8 +19,11 @@ public class AccountService {
 
     private final AccountRepository accounts;
 
-    public AccountService(AccountRepository accounts) {
+    private final NotificationOutbox outbox;
+
+    public AccountService(AccountRepository accounts, NotificationOutbox outbox) {
         this.accounts = accounts;
+        this.outbox = outbox;
     }
 
     public AccountProfile getProfile(String login) {
@@ -32,7 +36,13 @@ public class AccountService {
     public AccountProfile updateProfile(String login, ProfileUpdate update) {
         Account account = accounts.findForUpdate(login)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND));
-        account.updateProfile(update.firstName().strip(), update.lastName().strip(), update.birthDate());
+        String firstName = update.firstName().strip();
+        String lastName = update.lastName().strip();
+        if (!firstName.equals(account.getFirstName()) || !lastName.equals(account.getLastName())
+                || !update.birthDate().equals(account.getBirthDate())) {
+            account.updateProfile(firstName, lastName, update.birthDate());
+            outbox.addProfileUpdated(login);
+        }
         return toProfile(account);
     }
 
